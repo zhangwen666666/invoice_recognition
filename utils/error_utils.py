@@ -32,6 +32,16 @@ class OCRParseError(InvoiceRecognitionError):
     pass
 
 
+class PDFParseError(InvoiceRecognitionError):
+    """PDF转换异常"""
+    pass
+
+
+class PromptNotFoundError(InvoiceRecognitionError):
+    """OCR模型提示词未找到异常"""
+    pass
+
+
 # ------------------------------
 # API响应模型
 # ------------------------------
@@ -69,6 +79,14 @@ def register_exception_handlers(app):
             "detail": str(exc)
         }
 
+    @app.exception_handler(PDFParseError)
+    async def handle_pdf_error(request, exc):
+        return {
+            "code": StatusCode.PDF_PROCESS_ERROR.code,
+            "message": StatusCode.PDF_PROCESS_ERROR.message,
+            "detail": str(exc)
+        }
+
     @app.exception_handler(ModelLoadError)
     async def handle_ocr_load(request, exc):
         return {
@@ -90,5 +108,13 @@ def register_exception_handlers(app):
         return {
             "code": StatusCode.UNKNOWN_ERROR.code,
             "message": StatusCode.UNKNOWN_ERROR.message,
+            "detail": str(exc)
+        }
+
+    @app.exception_handler(Exception)
+    async def prompt_not_found_error(request, exc):
+        return {
+            "code": StatusCode.PROMPT_NOT_FOUND_ERROR.code,
+            "message": StatusCode.PROMPT_NOT_FOUND_ERROR.message,
             "detail": str(exc)
         }

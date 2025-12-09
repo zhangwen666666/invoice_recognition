@@ -11,7 +11,7 @@ def init_logger():
     log_format = "%(asctime)s - %(name)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s"
     handlers = [
         logging.FileHandler(log_config.LOG_FILE, encoding="utf-8"),  # 文件
-        # logging.StreamHandler()  # 控制台
+        logging.StreamHandler()  # 控制台
     ]
 
     logging.basicConfig(
