@@ -67,6 +67,7 @@ class YOLOInvoiceDetector:
         :param img: OpenCV格式图片（BGR）
         :return: 分割后的发票图片列表（按顺序排列）
         """
+        logger.info("正在裁剪出租车发票")
         H, W = img.shape[:2]
         # 模型推理
         results = self.model(img, task="segment", conf=yolo_config.CONF_THRESHOLD)
@@ -100,6 +101,7 @@ class YOLOInvoiceDetector:
             # 裁剪图片
             cropped_img = img[y1:y2, x1:x2]
             cropped_imgs.append(cropped_img)
+        logger.info(f"出租车发票裁剪成功，共裁剪出{len(cropped_imgs)}张发票")
 
         return cropped_imgs
 

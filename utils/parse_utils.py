@@ -1,30 +1,176 @@
 import re
-from typing import Optional, List, Dict, Type
+from typing import Optional, List, Dict, Type, Any, Iterable, Union
 from pydantic import BaseModel
 
 
-def handle_none_str(value: any) -> any:
+# def handle_none_str(value: any) -> any:
+#     """
+#     严格版：
+#     - 仅字符串类型会被处理（"None"/空串→None，其余字符串去除前后空格）
+#     - 非字符串类型（包括None）→ 原样返回
+#     """
+#     if isinstance(value, str):
+#         stripped_val = value.strip()
+#         if stripped_val == "None" or stripped_val == "":
+#             return None
+#         return stripped_val
+#     return value
+#
+#
+# def normalize_date(date_str: str) -> Optional[str]:
+#     """
+#     标准化日期格式（统一转为 YYYY-MM-DD）
+#     匹配两种合法格式：
+#     1. 年-月-日（支持 2010年10月21日、2010年10月21、2010-10-21）
+#     2. 年-月（支持 2010年10月、2010-10）
+#     :param date_str:
+#     :return:
+#     """
+#     date_pattern = re.compile(r'^(\d{4})[年-](\d{1,2})(?:[月-](\d{1,2})[日]?)?$')
+#     match = date_pattern.fullmatch(str(date_str).strip())
+#
+#     if not match:
+#         # 未匹配到年-月 或 年-月-日（如仅年、乱码），返回None
+#         return None
+#
+#     year, month, day = match.groups()  # day 可能为 None（仅年-月时）
+#     # 校验年、月的合法性（必须存在且有效）
+#     try:
+#         year_int = int(year)
+#         month_int = int(month)
+#         # 年份：1900-2100，月份：1-12
+#         if not (1900 <= year_int <= 2100 and 1 <= month_int <= 12):
+#             return None
+#
+#         # 若有日，校验日的合法性（1-31）
+#         if day is not None:
+#             day_int = int(day)
+#             if not (1 <= day_int <= 31):
+#                 return None
+#             # 年-月-日格式：补零为 YYYY-MM-DD
+#             return f"{year_int:04d}-{month_int:02d}-{day_int:02d}"
+#         else:
+#             # 仅年-月格式：补零为 YYYY-MM
+#             return f"{year_int:04d}-{month_int:02d}"
+#
+#     except ValueError:
+#         # 年/月/日转换为数字失败（如含非数字字符），返回None
+#         return None
+#
+#
+# def clean_amount(amount_str: str) -> Optional[str]:
+#     """
+#     清理金额单位（去掉￥、$、元，保留小数规则：
+#     - 纯数字整数：至少保留两位小数（如100 → 100.00）
+#     - 纯数字浮点数：保留所有原始小数位（如100.5 → 100.5；100.123 → 100.123）
+#     - 非纯数字：返回None
+#     :param amount_str: 原始金额字符串
+#     :return: 清洗后的金额字符串 / None
+#     """
+#     # 1. 清洗：去除符号、空格
+#     if amount_str is None:
+#         return None
+#     cleaned = str(amount_str).strip()
+#     cleaned = (cleaned.replace("¥", "").replace("$", "")
+#                .replace("元", "").replace("￥", "").replace("CNY ", "")
+#                .strip())
+#
+#     # 2. 空值判断
+#     if not cleaned:
+#         return None
+#
+#     # 3. 判断是否为纯数字（兼容整数/浮点数，排除多小数点、字母等）
+#     def is_pure_numeric(s: str) -> bool:
+#         try:
+#             float(s)
+#             # 额外校验：避免多个小数点（如"100.12.34"转float不报错，但实际非法）
+#             return s.count(".") <= 1 and not s.startswith(".") and not s.endswith(".")
+#         except (ValueError, TypeError):
+#             return False
+#
+#     if not is_pure_numeric(cleaned):
+#         return None
+#
+#     # 4. 处理小数位：整数补两位小数，浮点数保留所有小数位
+#     if "." in cleaned:
+#         # 浮点数：直接返回原始小数位
+#         return cleaned
+#     else:
+#         # 整数：补两位小数
+#         return f"{cleaned}.00"
+#
+#
+# def clean_distance(distance_str: str) -> Optional[str]:
+#     """
+#     清理里程单位（去掉km，保留数字）
+#     :param distance_str:
+#     :return:
+#     """
+#     # 提取数字（支持整数/小数，如 8km、8.1km）
+#     distance_match = re.search(r'(\d+\.?\d*)', str(distance_str))
+#     return distance_match.group(1) if distance_match else None
+#
+#
+# def process_taxi_num(taxi_num: str) -> Optional[str]:
+#     """
+#     将车牌号中的 '.' 和 '-' 替换为 '·'
+#     :param taxi_num:
+#     :return:
+#     """
+#     return str(taxi_num).replace(".", "·").replace("-", "·")
+
+def handle_none_str(value: Any) -> Any:
     """
     严格版：
-    - 仅字符串类型会被处理（"None"/空串→None）
+    - 仅字符串类型会被处理（"None"/空串→None，其余字符串去除前后空格）
     - 非字符串类型（包括None）→ 原样返回
+    支持接收单个字符串或字符串集合（list/tuple/set等），集合则遍历处理每个元素
     """
+    # 处理集合类型（可迭代且非字符串，排除字符串本身）
+    if isinstance(value, Iterable) and not isinstance(value, str):
+        if isinstance(value, list):
+            return [handle_none_str(item) for item in value]
+        elif isinstance(value, tuple):
+            return tuple(handle_none_str(item) for item in value)
+        elif isinstance(value, set):
+            return {handle_none_str(item) for item in value}
+        else:
+            # 其他可迭代对象（如生成器）返回列表
+            return [handle_none_str(item) for item in value]
+
+    # 单个元素处理逻辑
     if isinstance(value, str):
         stripped_val = value.strip()
         if stripped_val == "None" or stripped_val == "":
             return None
+        return stripped_val
     return value
 
 
-def normalize_date(date_str: str) -> Optional[str]:
+def normalize_date(date_str: Any) -> Any:
     """
-    标准化日期格式（统一转为 YYYY-MM-DD）
+    标准化日期格式（统一转为 YYYY-MM-DD 或 YYYY-MM）
     匹配两种合法格式：
     1. 年-月-日（支持 2010年10月21日、2010年10月21、2010-10-21）
     2. 年-月（支持 2010年10月、2010-10）
-    :param date_str:
-    :return:
+    支持接收单个字符串或字符串集合（list/tuple/set等），集合则遍历处理每个元素
+    :param date_str: 单个日期字符串或日期字符串集合
+    :return: 标准化后的单个字符串/None 或 对应集合（元素为标准化字符串/None）
     """
+    # 处理集合类型（可迭代且非字符串）
+    if isinstance(date_str, Iterable) and not isinstance(date_str, str):
+        if isinstance(date_str, list):
+            return [normalize_date(item) for item in date_str]
+        elif isinstance(date_str, tuple):
+            return tuple(normalize_date(item) for item in date_str)
+        elif isinstance(date_str, set):
+            return {normalize_date(item) for item in date_str}
+        else:
+            return [normalize_date(item) for item in date_str]
+
+    # 单个元素处理逻辑
+    if date_str is None:
+        return None
     date_pattern = re.compile(r'^(\d{4})[年-](\d{1,2})(?:[月-](\d{1,2})[日]?)?$')
     match = date_pattern.fullmatch(str(date_str).strip())
 
@@ -57,16 +203,28 @@ def normalize_date(date_str: str) -> Optional[str]:
         return None
 
 
-def clean_amount(amount_str: str) -> Optional[str]:
+def clean_amount(amount_str: Any) -> Any:
     """
     清理金额单位（去掉￥、$、元，保留小数规则：
     - 纯数字整数：至少保留两位小数（如100 → 100.00）
     - 纯数字浮点数：保留所有原始小数位（如100.5 → 100.5；100.123 → 100.123）
     - 非纯数字：返回None
-    :param amount_str: 原始金额字符串
-    :return: 清洗后的金额字符串 / None
+    支持接收单个字符串或字符串集合（list/tuple/set等），集合则遍历处理每个元素
+    :param amount_str: 原始金额字符串（单个或集合）
+    :return: 清洗后的金额字符串/None 或 对应集合（元素为清洗后字符串/None）
     """
-    # 1. 清洗：去除符号、空格
+    # 处理集合类型（可迭代且非字符串）
+    if isinstance(amount_str, Iterable) and not isinstance(amount_str, str):
+        if isinstance(amount_str, list):
+            return [clean_amount(item) for item in amount_str]
+        elif isinstance(amount_str, tuple):
+            return tuple(clean_amount(item) for item in amount_str)
+        elif isinstance(amount_str, set):
+            return {clean_amount(item) for item in amount_str}
+        else:
+            return [clean_amount(item) for item in amount_str]
+
+    # 单个元素处理逻辑
     if amount_str is None:
         return None
     cleaned = str(amount_str).strip()
@@ -74,11 +232,11 @@ def clean_amount(amount_str: str) -> Optional[str]:
                .replace("元", "").replace("￥", "").replace("CNY ", "")
                .strip())
 
-    # 2. 空值判断
+    # 空值判断
     if not cleaned:
         return None
 
-    # 3. 判断是否为纯数字（兼容整数/浮点数，排除多小数点、字母等）
+    # 判断是否为纯数字（兼容整数/浮点数，排除多小数点、字母等）
     def is_pure_numeric(s: str) -> bool:
         try:
             float(s)
@@ -90,7 +248,7 @@ def clean_amount(amount_str: str) -> Optional[str]:
     if not is_pure_numeric(cleaned):
         return None
 
-    # 4. 处理小数位：整数补两位小数，浮点数保留所有小数位
+    # 处理小数位：整数补两位小数，浮点数保留所有小数位
     if "." in cleaned:
         # 浮点数：直接返回原始小数位
         return cleaned
@@ -99,24 +257,121 @@ def clean_amount(amount_str: str) -> Optional[str]:
         return f"{cleaned}.00"
 
 
-def clean_distance(distance_str: str) -> Optional[str]:
+def clean_distance(distance_str: Any) -> Any:
     """
     清理里程单位（去掉km，保留数字）
-    :param distance_str:
-    :return:
+    支持接收单个字符串或字符串集合（list/tuple/set等），集合则遍历处理每个元素
+    :param distance_str: 原始里程字符串（单个或集合）
+    :return: 清理后的数字字符串/None 或 对应集合（元素为清理后字符串/None）
     """
-    # 提取数字（支持整数/小数，如 8km、8.1km）
+    # 处理集合类型（可迭代且非字符串）
+    if isinstance(distance_str, Iterable) and not isinstance(distance_str, str):
+        if isinstance(distance_str, list):
+            return [clean_distance(item) for item in distance_str]
+        elif isinstance(distance_str, tuple):
+            return tuple(clean_distance(item) for item in distance_str)
+        elif isinstance(distance_str, set):
+            return {clean_distance(item) for item in distance_str}
+        else:
+            return [clean_distance(item) for item in distance_str]
+
+    # 单个元素处理逻辑
+    if distance_str is None:
+        return None
     distance_match = re.search(r'(\d+\.?\d*)', str(distance_str))
     return distance_match.group(1) if distance_match else None
 
 
-def process_taxi_num(taxi_num: str) -> Optional[str]:
+def process_taxi_num(taxi_num: Any) -> Any:
     """
     将车牌号中的 '.' 和 '-' 替换为 '·'
-    :param taxi_num:
-    :return:
+    支持接收单个字符串或字符串集合（list/tuple/set等），集合则遍历处理每个元素
+    :param taxi_num: 原始车牌号（单个或集合）
+    :return: 处理后的车牌号字符串/None 或 对应集合（元素为处理后字符串/None）
     """
+    # 处理集合类型（可迭代且非字符串）
+    if isinstance(taxi_num, Iterable) and not isinstance(taxi_num, str):
+        if isinstance(taxi_num, list):
+            return [process_taxi_num(item) for item in taxi_num]
+        elif isinstance(taxi_num, tuple):
+            return tuple(process_taxi_num(item) for item in taxi_num)
+        elif isinstance(taxi_num, set):
+            return {process_taxi_num(item) for item in taxi_num}
+        else:
+            return [process_taxi_num(item) for item in taxi_num]
+
+    # 单个元素处理逻辑
+    if taxi_num is None:
+        return None
     return str(taxi_num).replace(".", "·").replace("-", "·")
+
+
+def format_time_str(
+        time_input: Optional[Union[str, Iterable[str]]]
+) -> Optional[Union[str, List[Optional[str]]]]:
+    """
+    将不规则时间字符串/字符串集合转换为"xx:xx"格式
+    支持输入类型：
+    - 单个字符串："2109" → "21:09"，非法则返回None；
+    - 字符串集合（列表/元组等）：["2109", "10:23开", "2500"] → ["21:09", "10:23", None]；
+    转换规则：
+    - 纯4位数字："2109" → "21:09"、"1130" → "11:30"；
+    - 含冒号+无关字符："10:23开" → "10:23"、"9:5起飞" → "09:05"；
+    - 非法时间（如25:00、纯字母）返回None。
+    :param time_input: 原始时间字符串 / 字符串集合（列表/元组等），None则返回None
+    :return: 标准化结果：
+             - 单个字符串输入 → 标准化字符串 / None；
+             - 集合输入 → 列表（元素为标准化字符串 / None）；
+             - 非字符串/非集合输入 → None。
+    """
+
+    # 内部函数：处理单个时间字符串（核心逻辑，异常返回None）
+    def _format_single_time(s: str) -> Optional[str]:
+        try:
+            # 步骤1：清洗字符串，仅保留数字和冒号
+            cleaned = re.sub(r"[^0-9:]", "", s.strip())
+            if not cleaned:
+                return None
+
+            # 步骤2：处理纯数字/含冒号格式
+            if ":" not in cleaned:
+                # 纯数字 → 补零至4位
+                cleaned_padded = cleaned.zfill(4)
+                if len(cleaned_padded) != 4:
+                    return None
+                hour, minute = cleaned_padded[:2], cleaned_padded[2:]
+            else:
+                # 含冒号 → 拆分并补零
+                parts = cleaned.split(":", 1)  # 仅拆分第一个冒号
+                if len(parts) != 2:
+                    return None
+                hour = parts[0].zfill(2)
+                minute = parts[1].zfill(2)[:2]  # 截取前两位，避免分钟超两位
+
+            # 步骤3：合法性校验（小时0-23，分钟0-59）
+            hour_int = int(hour)
+            minute_int = int(minute)
+            if not (0 <= hour_int <= 23) or not (0 <= minute_int <= 59):
+                return None
+
+            # 步骤4：返回标准化格式
+            return f"{hour}:{minute}"
+        except (ValueError, AttributeError):
+            # 捕获所有异常（如非字符串、int转失败等），返回None
+            return None
+
+    # 外部逻辑：判断输入类型，分发处理
+    if time_input is None:
+        return None
+    elif isinstance(time_input, str):
+        # 场景1：单个字符串 → 调用内部函数
+        return _format_single_time(time_input)
+    elif isinstance(time_input, (list, tuple, set)):
+        # 场景2：字符串集合 → 遍历处理每个元素
+        return [_format_single_time(item) if isinstance(item, str) else None for item in time_input]
+    else:
+        # 场景3：非字符串/非集合 → 返回None
+        return None
 
 
 def merge_dict_list(dict_list: List[Dict]) -> Dict:

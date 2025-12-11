@@ -1,14 +1,17 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Form
 from typing import List
-from api.schemas import APIResponse, APIErrorResponse, TaxiInvoiceResponse, VATInvoiceResponse
+from api.schemas import *
 from api.status_enum import StatusCode
 from detector.yolo_detector import invoice_detector
+from extractor.air_ticket_extractor import air_ticket_extractor
+from extractor.train_ticket_extractor import train_ticket_extractor
 from extractor.taxi_invoice_extractor import taxi_invoice_extractor
 from extractor.vat_invoice_extractor import vat_invoice_extractor
+from extractor.quota_invoice_extractor import quota_invoice_extractor
 from utils.image_utils import load_image_to_cv2, cv2_to_pil, pdf_to_pil, load_image_to_pil
 from utils.log_utils import logger
 import os
-from config import taxi_config, vat_config
+from config import taxi_config, vat_config, quota_config, air_config, train_config
 from functools import wraps
 import json
 import time
@@ -61,6 +64,7 @@ def time_it(func):
     return wrapper
 
 
+#
 @router.post(
     "/taxi_invoice",
     response_model=APIResponse,
@@ -149,13 +153,13 @@ async def recognize_vat_invoice(
         input_file: UploadFile = File(..., description="支持图片（JPG/JPEG/PNG）和pdf文件")
 ) -> APIResponse:
     """
-    出租车发票识别流程：
+    增值税发票识别流程：
     1. 接收图片输入（文件）验证文件格式
     2. 加载图片(pdf文件)为PIL格式
     3. 使用OCR提取信息并封装对象返回
     """
+    logger.info("接收增值税发票识别请求，加载图片/文件")
     # 1. 验证文件格式
-
     file_ext = os.path.splitext(input_file.filename)[-1].lower()
     if file_ext not in vat_config.SUPPORTED_FORMATS:
         return APIResponse(
@@ -168,7 +172,7 @@ async def recognize_vat_invoice(
     file_bytes = await input_file.read()
     images = []
     if file_ext == ".pdf":
-        images = pdf_to_pil(file_bytes, vat_config.PDF_PAGE_RANGE, vat_config.PDF_DPI, save_images=True)
+        images = pdf_to_pil(file_bytes, vat_config.PDF_PAGE_RANGE, vat_config.PDF_DPI, save_images=False)
         if not images:
             return APIResponse(
                 code=StatusCode.PDF_PROCESS_ERROR.code,
@@ -192,4 +196,162 @@ async def recognize_vat_invoice(
         code=StatusCode.SUCCESS.code,
         message=f"{StatusCode.SUCCESS.message},识别出一张增值税发票",
         data=vat_invoice
+    )
+
+
+
+@router.post(
+    "/quota_invoice",
+    response_model=APIResponse,
+    responses={400: {"model": APIErrorResponse}, 500: {"model": APIErrorResponse}},
+    description="定额发票识别接口（支持文件上传）"
+)
+@time_it
+@handle_api_exception
+async def recognize_quota_invoice(
+        image_file: UploadFile = File(..., description="支持图片（JPG/JPEG/PNG）")
+) -> APIResponse:
+    """
+    定额发票识别流程：
+    1. 接收图片输入（文件）验证文件格式
+    2. 使用OCR提取信息并封装对象返回
+    """
+    # 1. 验证文件格式
+
+    file_ext = os.path.splitext(image_file.filename)[-1].lower()
+    if file_ext not in quota_config.SUPPORTED_FORMATS:
+        return APIResponse(
+            code=StatusCode.PARAM_ERROR.code,
+            message=f"{StatusCode.PARAM_ERROR.message}！仅支持 {quota_config.SUPPORTED_FORMATS}",
+            data=None
+        )
+
+    # 2. 加载为PIL格式（获取发票的图片）
+    logger.info("准备加载定额发票图片")
+    file_bytes = await image_file.read()
+    pil_img = load_image_to_pil(file_bytes)
+    # logger.info("发票加载成功")
+
+    # 3. 提取定额发票信息
+    ocr_result = quota_invoice_extractor.extract_info([pil_img])
+    # logger.info("准备封装返回数据")
+    quota_invoice = QuotaInvoiceResponse(**ocr_result)
+    # logger.info(f"封装返回数据成功{quota_invoice}")
+    # 4. 封装响应
+    return APIResponse(
+        code=StatusCode.SUCCESS.code,
+        message=f"{StatusCode.SUCCESS.message},识别出一张定额发票",
+        data=quota_invoice
+    )
+
+
+@router.post(
+    "/air_ticket",
+    response_model=APIResponse,
+    responses={400: {"model": APIErrorResponse}, 500: {"model": APIErrorResponse}},
+    description="飞机行程单识别接口（支持文件上传）"
+)
+@time_it
+@handle_api_exception
+async def recognize_air_ticket(
+        input_file: UploadFile = File(..., description="支持图片（JPG/JPEG/PNG）和pdf文件"),
+        multi_detect: bool = Form(False, description="是否开启多航班信息识别功能（True/False，默认False）")
+) -> APIResponse:
+    """
+    飞机行程单识别流程：
+    1. 接收图片输入（文件）验证文件格式
+    2. 加载图片(pdf文件)为PIL格式
+    3. 使用OCR提取信息并封装对象返回
+    """
+    logger.info("接收到飞机行程单识别请求，准备加载图片/文件")
+    # 1. 验证文件格式
+    file_ext = os.path.splitext(input_file.filename)[-1].lower()
+    if file_ext not in air_config.SUPPORTED_FORMATS:
+        return APIResponse(
+            code=StatusCode.PARAM_ERROR.code,
+            message=f"{StatusCode.PARAM_ERROR.message}！仅支持 {air_config.SUPPORTED_FORMATS}",
+            data=None
+        )
+
+    # 2. 加载为PIL格式（获取行程单的图片）
+    file_bytes = await input_file.read()
+    images = []
+    if file_ext == ".pdf":
+        images = pdf_to_pil(file_bytes, vat_config.PDF_PAGE_RANGE, vat_config.PDF_DPI, save_images=False)
+        if not images:
+            return APIResponse(
+                code=StatusCode.PDF_PROCESS_ERROR.code,
+                message=f"{StatusCode.PDF_PROCESS_ERROR.message}：无有效页面",
+                data=None
+            )
+    else:
+        pil_img = load_image_to_pil(file_bytes)
+        images.append(pil_img)
+
+    # 3. 提取增值税发票信息(一张发票可能包含多张图片)
+    # logger.info("成功提取到图片，准备开始识别")
+    ocr_result = air_ticket_extractor.extract(images, multi_detect)
+    # logger.info("识别结束，封装返回数据")
+    air_ticket = AirTicketResponse(**ocr_result)
+    # logger.info("封装返回数据成功")
+    # 4. 封装响应
+    return APIResponse(
+        code=StatusCode.SUCCESS.code,
+        message=f"{StatusCode.SUCCESS.message},识别出一张飞机行程单",
+        data=air_ticket
+    )
+
+
+@router.post(
+    "/train_ticket",
+    response_model=APIResponse,
+    responses={400: {"model": APIErrorResponse}, 500: {"model": APIErrorResponse}},
+    description="火车票识别接口（支持文件上传）"
+)
+@time_it
+@handle_api_exception
+async def recognize_train_ticket(
+        input_file: UploadFile = File(..., description="支持图片（JPG/JPEG/PNG）和pdf文件")
+) -> APIResponse:
+    """
+    火车票识别流程：
+    1. 接收图片输入（文件）验证文件格式
+    2. 使用OCR提取信息并封装对象返回
+    """
+    logger.info("接收到火车票识别请求，准备加载图片/文件")
+    # 1. 验证文件格式
+    file_ext = os.path.splitext(input_file.filename)[-1].lower()
+    if file_ext not in train_config.SUPPORTED_FORMATS:
+        return APIResponse(
+            code=StatusCode.PARAM_ERROR.code,
+            message=f"{StatusCode.PARAM_ERROR.message}！仅支持 {train_config.SUPPORTED_FORMATS}",
+            data=None
+        )
+
+    # 2. 加载为PIL格式（获取火车票的图片）
+    file_bytes = await input_file.read()
+    images = []
+    if file_ext == ".pdf":
+        images = pdf_to_pil(file_bytes, vat_config.PDF_PAGE_RANGE, train_config.PDF_DPI, save_images=False)
+        if not images:
+            return APIResponse(
+                code=StatusCode.PDF_PROCESS_ERROR.code,
+                message=f"{StatusCode.PDF_PROCESS_ERROR.message}：无有效页面",
+                data=None
+            )
+    else:
+        pil_img = load_image_to_pil(file_bytes)
+        images.append(pil_img)
+
+    # 3. 提取增值税发票信息(一张发票可能包含多张图片)
+    logger.info("成功提取到图片，准备开始识别火车票信息")
+    ocr_result = train_ticket_extractor.extract_info(images)
+    logger.info("识别火车票结束，封装返回数据")
+    train_ticket = TrainTicketResponse(**ocr_result)
+    # logger.info("封装返回数据成功")
+    # 4. 封装响应
+    return APIResponse(
+        code=StatusCode.SUCCESS.code,
+        message=f"{StatusCode.SUCCESS.message},识别出一张飞机行程单",
+        data=train_ticket
     )

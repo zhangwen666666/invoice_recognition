@@ -44,7 +44,7 @@ class VATInvoiceExtractor(BaseInvoiceExtractor):
         )
 
     def extract_info(self, images: List[Image.Image]) -> Dict[str, Any]:
-        # logger.info("extract_info方法准备提取数据")
+        logger.info("开始抽取增值税发票信息")
         # 1. 提取基本信息
         base_info = self.extract_base_info(images)
         logger.info(f"当前发票是否是机票：{self.is_air_itinerary}")
@@ -87,9 +87,9 @@ class VATInvoiceExtractor(BaseInvoiceExtractor):
             # 1. 解析JSON字符串为原始字典
             raw_data = json.loads(json_str.strip())
             # 2. 判断当前发票是否是航空运输电子客票行程单
-            value = raw_data.get("是否是航空运输电子客票行程单")
-            logger.info(f"是否是航空运输电子客票行程单：{value}")
-            if value is not None and value.strip() == "是":
+            invoice_name = raw_data.get("发票名称")
+            # logger.info(f"发票名称：{invoice_name}")
+            if invoice_name is not None and "航空运输" in invoice_name:
                 self.is_air_itinerary = True
             # 3. 构建结果字典（按映射关系处理字段）
             result = {}

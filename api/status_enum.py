@@ -14,7 +14,7 @@ class StatusCode(Enum):
 
     # 服务器错误（5xx）
     MODEL_LOAD_ERROR = (520, "模型加载失败")
-    OCR_PARSE_ERROR = (521, "OCR结果解析失败")
+    OCR_PARSE_ERROR = (521, "结果解析失败，可能是图片清晰度太低，请重新上传")
     IMAGE_PROCESS_ERROR = (522, "图片处理失败")
     INVOICE_PROCESS_ERROR = (523, "发票处理失败")
     UNKNOWN_ERROR = (524, "服务器内部错误")

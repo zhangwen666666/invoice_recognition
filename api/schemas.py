@@ -24,7 +24,7 @@ class TaxiInvoiceResponse(BaseModel):
 
 # 定义单条商品明细的独立模型
 class CommodityDetail(BaseModel):
-    """单条增值税发票商品明细模型"""
+    """单条增值税发票项目明细模型"""
     CommodityName: Optional[str] = Field(None, description="项目名称")
     CommodityType: Optional[str] = Field(None, description="规格型号")
     CommodityUnit: Optional[str] = Field(None, description="单位")
@@ -81,11 +81,93 @@ class VATInvoiceResponse(BaseModel):
     )
 
 
+class QuotaInvoiceResponse(BaseModel):
+    """定额发票识别结果模型（英文key）"""
+    InvoiceCode: Optional[str] = Field(None, description="发票代码")
+    InvoiceNum: Optional[str] = Field(None, description="发票号码")
+    InvoiceRate: Optional[str] = Field(None, description="金额")
+    InvoiceRateLowercase: Optional[str] = Field(None, description="发票金额小写")
+    Location: Optional[str] = Field(None, description="发票所在地")
+    Province: Optional[str] = Field(None, description="省")
+    City: Optional[str] = Field(None, description="市")
+
+
+class TripDetail(BaseModel):
+    """飞机行程详情对象模型"""
+    StartingStation: Optional[str] = Field(None, description="始发站")
+    DestinationStation: Optional[str] = Field(None, description="目的站")
+    Carrier: Optional[str] = Field(None, description="承运人")
+    Flight: Optional[str] = Field(None, description="航班号")
+    Class: Optional[str] = Field(None, description="座位等级")
+    Date: Optional[str] = Field(None, description="日期")
+    Time: Optional[str] = Field(None, description="时间")
+    FareBasis: Optional[str] = Field(None, description="客票级别")
+    EffectiveDate: Optional[str] = Field(None, description="客票生效日期")
+    ExpirationDate: Optional[str] = Field(None, description="有效期截止日期")
+    Allow: Optional[str] = Field(None, description="免费行李")
+
+
+class AirTicketResponse(BaseModel):
+    """飞机行程单识别结果模型"""
+    InvoiceTypeOrg: Optional[str] = Field(None, description="发票名称")
+    Name: Optional[str] = Field(None, description="姓名")
+    TicketNumber: Optional[str] = Field(None, description="电子客票号码")
+    Fare: Optional[str] = Field(None, description="票价")
+    DevFund: Optional[str] = Field(None, description="民航发展基金/机建费")
+    FuelSurcharge: Optional[str] = Field(None, description="燃油附加费")
+    OtherTax: Optional[str] = Field(None, description="其他税费")
+    TicketRates: Optional[str] = Field(None, description="合计金额")
+    IssuedDate: Optional[str] = Field(None, description="填开日期")
+    IdNum: Optional[str] = Field(None, description="身份证号")
+    IssuedBy: Optional[str] = Field(None, description="填开单位")
+    SerialNumber: Optional[str] = Field(None, description="印刷序号")
+    Insurance: Optional[str] = Field(None, description="保险费")
+    AgentCode: Optional[str] = Field(None, description="销售单位号")
+    Endorsement: Optional[str] = Field(None, description="签注")
+    Ck: Optional[str] = Field(None, description="验证码")
+    InvoiceNum: Optional[str] = Field(None, description="发票号码")
+    CommodityTaxRate: Optional[str] = Field(None, description="增值税税率")
+    CommodityTax: Optional[str] = Field(None, description="增值税税额")
+    PurchaserName: Optional[str] = Field(None, description="购买方名称")
+    PurchaserRegisterNum: Optional[str] = Field(None, description="统一社会信用代码/纳税人识别号")
+    Identification: Optional[str] = Field(None, description="国内国际标识")
+    InvoiceStatus: Optional[str] = Field(None, description="开票状态")
+    Tip: Optional[str] = Field(None, description="提示信息")
+    TripDetailList: Optional[List[TripDetail]] = Field(None, description="飞机行程明细列表")
+
+
+class TrainTicketResponse(BaseModel):
+    """火车票识别结果模型"""
+    InvoiceTypeOrg: Optional[str] = Field(None, description="发票名称")
+    TicketNum: Optional[str] = Field(None, description="车票号")
+    StartingStation: Optional[str] = Field(None, description="始发站")
+    TrainNum: Optional[str] = Field(None, description="车次号")
+    DestinationStation: Optional[str] = Field(None, description="到达站")
+    Date: Optional[str] = Field(None, description="出发日期")
+    TicketRates: Optional[str] = Field(None, description="车票金额")
+    SeatCategory: Optional[str] = Field(None, description="席别")
+    Name: Optional[str] = Field(None, description="乘客姓名")
+    IdNum: Optional[str] = Field(None, description="身份证号")
+    SerialNumber: Optional[str] = Field(None, description="序列号")
+    SalesStation: Optional[str] = Field(None, description="售站")
+    Time: Optional[str] = Field(None, description="时间")
+    SeatNum: Optional[str] = Field(None, description="座位号")
+    RefundFlag: Optional[str] = Field(None, description="退票标识")
+    InvoiceNum: Optional[str] = Field(None, description="发票号码")
+    InvoiceDate: Optional[str] = Field(None, description="开票日期")
+    Fare: Optional[str] = Field(None, description="不含税金额")
+    TaxRate: Optional[str] = Field(None, description="税率")
+    Tax: Optional[str] = Field(None, description="税额")
+    ElecTicketNum: Optional[str] = Field(None, description="电子客票号")
+
+
 class APIResponse(BaseModel):
     """统一成功响应"""
     code: int = Field(200, description="响应码")
     message: str = Field("success", description="响应信息")
-    data: Optional[List[TaxiInvoiceResponse] | VATInvoiceResponse] = Field(None, description="识别结果列表")
+    data: Optional[List[TaxiInvoiceResponse] | VATInvoiceResponse |
+                   QuotaInvoiceResponse | AirTicketResponse |
+                   TrainTicketResponse] = Field(None, description="识别结果列表")
 
 
 class APIErrorResponse(BaseModel):
